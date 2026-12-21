@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>حاسبة النقط السريعة</title>
+    <!-- تحميل Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- تحميل خط Cairo من Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        /* إعدادات الخط ومنع التكبير العشوائي عند الضغط السريع في الهاتف */
+        body {
+            font-family: 'Cairo', sans-serif;
+            touch-action: manipulation;
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+        }
+        /* تأثير ضغط خفيف يشبه التطبيقات الأصلية */
+        .btn-press {
+            transition: transform 0.08s ease, box-shadow 0.08s ease, background-color 0.15s ease;
+        }
+        .btn-press:active {
+            transform: scale(0.93);
+        }
+        /* إخفاء شريط التمرير في سجل العمليات مع بقاء قابلية التمرير */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+        /* تأثير نبض خفيف عند تحديث المجموع */
+        @keyframes pop {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.06); }
+            100% { transform: scale(1); }
+        }
+        .pop-animation {
+            animation: pop 0.18s ease-out;
+        }
+    </style>
+</head>
+<body class="bg-slate-100 text-slate-900 min-h-[100dvh] flex items-center justify-center p-0 sm:p-4">
+
+    <!-- حاوية التطبيق (تأخذ الشاشة كاملة في الهاتف، ومظهر هاتف أنيق في الحاسوب) -->
+    <div class="w-full h-[100dvh] sm:h-[760px] sm:max-w-[400px] bg-white sm:rounded-3xl sm:shadow-2xl flex flex-col overflow-hidden border-0 sm:border sm:border-slate-200">
+
+        <!-- الشريط العلوي -->
+        <header class="flex items-center justify-between px-4 py-3 bg-white border-b border-slate-100 shrink-0">
+            <div class="flex items-center gap-2">
+                <div class="w-8 h-8 rounded-xl bg-teal-600 text-white flex items-center justify-center shadow-sm">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z"></path>
+                    </svg>
+                </div>
+                <h1 class="font-bold text-lg text-slate-800">حاسبة النقط السريعة</h1>
+            </div>
+            <!-- زر تشغيل/كتم الصوت -->
+            <button id="soundToggle" onclick="toggleSound()" class="p-2 rounded-xl bg-slate-100 text-slate-600 hover:bg-slate-200 btn-press flex items-center gap-1 text-xs font-bold" title="تشغيل أو كتم صوت الضغط">
+                <svg id="soundIconOn" class="w-5 h-5 text-teal-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"></path>
+                </svg>
+                <svg id="soundIconOff" class="w-5 h-5 text-slate-400 hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15zM17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2"></path>
+                </svg>
+            </button>
+        </header>
+
+        <!-- شاشة العرض (المجموع + سجل النقط) -->
+        <section class="bg-slate-900 text-white px-5 py-5 flex flex-col justify-between shrink-0 min-h-[145px]">
+            <div class="flex items-center justify-between text-xs text-slate-400 font-semibold">
+                <span>المجموع الحالي</span>
+                <span id="tapCountBadge" class="bg-slate-800 px-2.5 py-0.5 rounded-full text-teal-400">0 ضغطات</span>
+            </div>
+
+            <!-- الرقم الرئيسي -->
+            <div class="text-center my-1" dir="ltr">
+                <div id="totalDisplay" class="text-5xl sm:text-6xl font-extrabold tracking-tight text-white">0</div>
+            </div>
+
+            <!-- شريط سجل العمليات (أرقام مضافة) -->
+            <div id="historyBar" class="w-full overflow-x-auto no-scrollbar whitespace-nowrap text-right text-sm text-teal-300 font-medium h-6 flex items-center" dir="ltr">
+                <span class="text-slate-500 text-xs w-full text-right" dir="rtl">اضغط على النقط بالأسفل لبدء الجمع...</span>
+            </div>
+        </section>
+
+        <!-- أزرار التحكم (تراجع / مسح) -->
+        <div class="grid grid-cols-2 gap-3 px-4 pt-3 pb-1 shrink-0 bg-slate-50">
+            <button onclick="undoLast()" class="btn-press flex items-center justify-center gap-2 py-3 rounded-2xl bg-amber-100 text-amber-800 font-bold text-base border border-amber-200 hover:bg-amber-200 active:bg-amber-300 shadow-sm">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M3 10h10a5 5 0 015 5v2M3 10l6 6m-6-6l6-6"></path>
+                </svg>
+                <span>تراجع</span>
+            </button>
+            <button onclick="resetAll()" class="btn-press flex items-center justify-center gap-2 py-3 rounded-2xl bg-rose-100 text-rose-700 font-bold text-base border border-rose-200 hover:bg-rose-200 active:bg-rose-300 shadow-sm">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
+                </svg>
+                <span>تصفير / C</span>
+            </button>
+        </div>
+
+        <!-- شبكة أزرار النقط (من 0.25 حتى 3 بترتيب واضح وسهل) -->
+        <main class="flex-1 p-4 bg-slate-50 grid grid-cols-3 gap-3 content-stretch" dir="ltr">
+            <!-- الصف 1: 0.25 إلى 0.75 -->
+            <button onclick="addPoint(0.25)" class="btn-press rounded-2xl bg-teal-50 text-teal-800 border-2 border-teal-200 hover:bg-teal-100 font-extrabold text-2xl sm:text-3xl shadow-sm flex items-center justify-center">
+                +0.25
+            </button>
+            <button onclick="addPoint(0.5)" class="btn-press rounded-2xl bg-teal-50 text-teal-800 border-2 border-teal-200 hover:bg-teal-100 font-extrabold text-2xl sm:text-3xl shadow-sm flex items-center justify-center">
+                +0.5
+            </button>
+            <button onclick="addPoint(0.75)" class="btn-press rounded-2xl bg-teal-50 text-teal-800 border-2 border-teal-200 hover:bg-teal-100 font-extrabold text-2xl sm:text-3xl shadow-sm flex items-center justify-center">
+                +0.75
+            </button>
+
+            <!-- الصف 2: 1 إلى 1.5 -->
+            <button onclick="addPoint(1)" class="btn-press rounded-2xl bg-sky-50 text-sky-800 border-2 border-sky-200 hover:bg-sky-100 font-extrabold text-2xl sm:text-3xl shadow-sm flex items-center justify-center">
+                +1
+            </button>
+            <button onclick="addPoint(1.25)" class="btn-press rounded-2xl bg-sky-50 text-sky-800 border-2 border-sky-200 hover:bg-sky-100 font-extrabold text-2xl sm:text-3xl shadow-sm flex items-center justify-center">
+                +1.25
+            </button>
+            <button onclick="addPoint(1.5)" class="btn-press rounded-2xl bg-sky-50 text-sky-800 border-2 border-sky-200 hover:bg-sky-100 font-extrabold text-2xl sm:text-3xl shadow-sm flex items-center justify-center">
+                +1.5
+            </button>
+
+            <!-- الصف 3: 1.75 إلى 2.25 -->
+            <button onclick="addPoint(1.75)" class="btn-press rounded-2xl bg-indigo-50 text-indigo-800 border-2 border-indigo-200 hover:bg-indigo-100 font-extrabold text-2xl sm:text-3xl shadow-sm flex items-center justify-center">
+                +1.75
+            </button>
+            <button onclick="addPoint(2)" class="btn-press rounded-2xl bg-indigo-50 text-indigo-800 border-2 border-indigo-200 hover:bg-indigo-100 font-extrabold text-2xl sm:text-3xl shadow-sm flex items-center justify-center">
+                +2
+            </button>
+            <button onclick="addPoint(2.25)" class="btn-press rounded-2xl bg-indigo-50 text-indigo-800 border-2 border-indigo-200 hover:bg-indigo-100 font-extrabold text-2xl sm:text-3xl shadow-sm flex items-center justify-center">
+                +2.25
+            </button>
+
+            <!-- الصف 4: 2.5 إلى 3 -->
+            <button onclick="addPoint(2.5)" class="btn-press rounded-2xl bg-purple-50 text-purple-800 border-2 border-purple-200 hover:bg-purple-100 font-extrabold text-2xl sm:text-3xl shadow-sm flex items-center justify-center">
+                +2.5
+            </button>
+            <button onclick="addPoint(2.75)" class="btn-press rounded-2xl bg-purple-50 text-purple-800 border-2 border-purple-200 hover:bg-purple-100 font-extrabold text-2xl sm:text-3xl shadow-sm flex items-center justify-center">
+                +2.75
+            </button>
+            <button onclick="addPoint(3)" class="btn-press rounded-2xl bg-slate-800 text-white border-2 border-slate-900 hover:bg-slate-700 font-extrabold text-2xl sm:text-3xl shadow-md flex items-center justify-center">
+                +3
+            </button>
+        </main>
+    </div>
+
+    <script>
+        // حالة التطبيق (المجموع وسجل النقط)
+        let history = [];
+        let soundEnabled = true;
+        let audioCtx = null;
+
+        const totalDisplay = document.getElementById('totalDisplay');
+        const historyBar = document.getElementById('historyBar');
+        const tapCountBadge = document.getElementById('tapCountBadge');
+        const soundIconOn = document.getElementById('soundIconOn');
+        const soundIconOff = document.getElementById('soundIconOff');
+
+        // تهيئة صوت النقر الخفيف باستخدام Web Audio API
+        function playClickSound(freq = 600, duration = 0.04) {
+            if (!soundEnabled) return;
+            try {
+                if (!audioCtx) {
+                    const AudioContext = window.AudioContext || window.webkitAudioContext;
+                    audioCtx = new AudioContext();
+                }
+                if (audioCtx.state === 'suspended') {
+                    audioCtx.resume();
+                }
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+                gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start();
+                osc.stop(audioCtx.currentTime + duration);
+            } catch (e) {
+                // تجاهل الخطأ في حال عدم دعم المتصفح
+            }
+        }
+
+        // تبديل حالة الصوت
+        function toggleSound() {
+            soundEnabled = !soundEnabled;
+            if (soundEnabled) {
+                soundIconOn.classList.remove('hidden');
+                soundIconOff.classList.add('hidden');
+                playClickSound(750, 0.05);
+            } else {
+                soundIconOn.classList.add('hidden');
+                soundIconOff.classList.remove('hidden');
+            }
+        }
+
+        // تنسيق الأرقام لتفادي أخطاء الفاصلة العائمة (مثل 0.25 + 0.5)
+        function formatNumber(num) {
+            return parseFloat(num.toFixed(2)).toString();
+        }
+
+        // تحديث واجهة العرض
+        function updateUI() {
+            // حساب المجموع بدقة باستخدام الضرب في 100
+            const totalCents = history.reduce((acc, val) => acc + Math.round(val * 100), 0);
+            const total = totalCents / 100;
+
+            totalDisplay.textContent = formatNumber(total);
+
+            // إعادة تشغيل أنيميشن النبض الخفيف
+            totalDisplay.classList.remove('pop-animation');
+            void totalDisplay.offsetWidth;
+            totalDisplay.classList.add('pop-animation');
+
+            // تحديث عدد الضغطات
+            const count = history.length;
+            if (count === 0) {
+                tapCountBadge.textContent = '0 ضغطات';
+                historyBar.innerHTML = '<span class="text-slate-500 text-xs w-full text-right" dir="rtl">اضغط على النقط بالأسفل لبدء الجمع...</span>';
+            } else {
+                tapCountBadge.textContent = count === 1 ? 'ضغطة واحدة' : `${count} ضغطات`;
+                historyBar.textContent = history.map(formatNumber).join(' + ');
+                // التمرير التلقائي لآخر رقم تمت إضافته
+                historyBar.scrollLeft = historyBar.scrollWidth;
+            }
+        }
+
+        // إضافة نقطة جديدة
+        function addPoint(value) {
+            history.push(value);
+            playClickSound(650, 0.035);
+            // اهتزاز خفيف على الهواتف الداعمة
+            if (navigator.vibrate) navigator.vibrate(12);
+            updateUI();
+        }
+
+        // التراجع عن آخر نقطة
+        function undoLast() {
+            if (history.length === 0) return;
+            history.pop();
+            playClickSound(380, 0.05);
+            if (navigator.vibrate) navigator.vibrate(20);
+            updateUI();
+        }
+
+        // مسح الكل والبدء من جديد
+        function resetAll() {
+            if (history.length === 0) return;
+            history = [];
+            playClickSound(260, 0.08);
+            if (navigator.vibrate) navigator.vibrate([15, 30, 15]);
+            updateUI();
+        }
+    </script>
+</body>
+</html>
